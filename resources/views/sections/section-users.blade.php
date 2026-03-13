@@ -1,5 +1,4 @@
 {{-- Version optimisée pour Blade/Laravel --}}
-
 <style>
     /* Variables CSS pour réutilisation */
     :root {
@@ -229,9 +228,34 @@
         background-color: var(--btn-hover);
     }
 
+    /* CTA social dans le popup */
+    .popup-cta {
+        margin-top: 18px;
+        display: flex;
+        justify-content: center;
+    }
+
+    .social-cta {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        border-radius: 8px;
+        text-decoration: none;
+        font-weight: 600;
+        border: none;
+        cursor: pointer;
+        background: #eee;
+    }
+
+    .social-cta svg {
+        width: 18px;
+        height: 18px;
+        flex-shrink: 0;
+    }
+
     /* Responsive */
     @media (max-width: 768px) {
-
 
         .NI {
             font-size: 18px;
@@ -251,6 +275,68 @@
         color: white;
         font-size: 16px;
         white-space: normal;
+    }
+
+    /* Popup CSS (conservé) */
+    .popup-overlay {
+        display: none;
+        position: fixed;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background: rgba(0,0,0,0.7);
+        justify-content: center;
+        align-items: center;
+        z-index: 1000;
+    }
+
+    .popup-content {
+        background: #fff;
+        padding: 25px;
+        border-radius: 12px;
+        text-align: center;
+        max-width: 400px;
+        width: 90%;
+        position: relative;
+        box-shadow: 0 0 20px rgba(0,0,0,0.3);
+    }
+
+    .popup-close {
+        position: absolute;
+        top: 10px;
+        right: 15px;
+        font-size: 25px;
+        background: none;
+        border: none;
+        cursor: pointer;
+    }
+
+    #popup-img {
+        width: 120px;
+        height: 120px;
+        border-radius: 50%;
+        object-fit: cover;
+        margin-bottom: 15px;
+    }
+
+    #popup-nom-prenom {
+        margin: 10px 0 5px;
+        font-size: 20px;
+        font-weight: bold;
+    }
+
+    #popup-pseudo {
+        margin-bottom: 15px;
+        font-style: italic;
+        color: #555;
+    }
+
+    .profession-badge {
+        display: inline-block;
+        background: #f0f0f0;
+        color: #333;
+        padding: 6px 12px;
+        border-radius: 20px;
+        margin: 4px 3px;
+        font-size: 14px;
     }
 </style>
 
@@ -300,18 +386,63 @@
 
                     </div>
                     <div class="card-action">
-                        @if($user['voirPlus'] === 'https://enregistrement.capcongo.online/')
+                        {{-- MODIF: détection des réseaux sociaux et affichage du popup avec CTA si nécessaire --}}
+                        @php
+                            $capUrl = 'https://enregistrement.capcongo.online/';
+                            $isSocial = \Illuminate\Support\Str::contains($user['voirPlus'], [
+                                'facebook.com','instagram.com','tiktok.com',
+                                'x.com','twitter.com','linkedin.com',
+                                'youtube.com','youtu.be' // <-- ajouté youtube et youtu.be
+                            ]);
+                            $network = '';
+                            if($isSocial){
+                                if(\Illuminate\Support\Str::contains($user['voirPlus'], 'facebook.com')) $network = 'facebook';
+                                elseif(\Illuminate\Support\Str::contains($user['voirPlus'], 'instagram.com')) $network = 'instagram';
+                                elseif(\Illuminate\Support\Str::contains($user['voirPlus'], 'tiktok.com')) $network = 'tiktok';
+                                elseif(\Illuminate\Support\Str::contains($user['voirPlus'], 'x.com') || \Illuminate\Support\Str::contains($user['voirPlus'], 'twitter.com')) $network = 'x';
+                                elseif(\Illuminate\Support\Str::contains($user['voirPlus'], 'linkedin.com')) $network = 'linkedin';
+                                elseif(\Illuminate\Support\Str::contains($user['voirPlus'], 'youtube.com') || \Illuminate\Support\Str::contains($user['voirPlus'], 'youtu.be')) $network = 'youtube'; // <-- mappage youtube
+                                else $network = 'social';
+                            }
+                        @endphp
+
+                        @if($user['voirPlus'] === $capUrl)
+                            {{-- cas capcongo: popup sans bouton CTA --}}
                             <button class="btn-voir-plus popup-btn"
                                 data-img="{{ asset($user['imgPovide']) }}"
                                 data-nom="{{ $user['nom'] }}"
                                 data-prenom="{{ $user['prenom'] }}"
                                 data-pseudo="{{ $user['pseudo'] }}"
-                                data-profession="{{ htmlspecialchars(Crypt::decrypt($user['metier']), ENT_QUOTES) }}">
+                                data-profession="{{ htmlspecialchars(Crypt::decrypt($user['metier']), ENT_QUOTES) }}"
+                                data-show-cta="false">
+                                voir plus
+                            </button>
+                        @elseif($isSocial)
+                            {{-- cas réseau social: afficher popup + bouton CTA (icone selon réseau) --}}
+                            <button class="btn-voir-plus popup-btn"
+                                data-img="{{ asset($user['imgPovide']) }}"
+                                data-nom="{{ $user['nom'] }}"
+                                data-prenom="{{ $user['prenom'] }}"
+                                data-pseudo="{{ $user['pseudo'] }}"
+                                data-profession="{{ htmlspecialchars(Crypt::decrypt($user['metier']), ENT_QUOTES) }}"
+                                data-show-cta="true"
+                                data-url="{{ $user['voirPlus'] }}"
+                                data-network="{{ $network }}">
                                 voir plus
                             </button>
                         @else
-                            <a href="{{ $user['voirPlus'] }}" class="btn-voir-plus" target="_blank" rel="noopener noreferrer">voir plus</a>
+                            {{-- lien externe classique pour les autres URLs --}}
+                            <button class="btn-voir-plus popup-btn"
+                                data-img="{{ asset($user['imgPovide']) }}"
+                                data-nom="{{ $user['nom'] }}"
+                                data-prenom="{{ $user['prenom'] }}"
+                                data-pseudo="{{ $user['pseudo'] }}"
+                                data-profession="{{ htmlspecialchars(Crypt::decrypt($user['metier']), ENT_QUOTES) }}"
+                                data-show-cta="false">
+                                voir plus
+                            </button>
                         @endif
+                        {{-- FIN MODIF --}}
                     </div>
                 </div>
             @empty
@@ -388,10 +519,103 @@
                 filterUsers(e.target.value);
             }, 300));
         }
+
+        // Popup Voir Plus logic (amélioré pour réseaux sociaux)
+        const popupOverlay = document.getElementById('popup-overlay');
+        const popupImg = document.getElementById('popup-img');
+        const popupNomPrenom = document.getElementById('popup-nom-prenom');
+        const popupPseudo = document.getElementById('popup-pseudo');
+        const popupProfessions = document.getElementById('popup-professions');
+        const popupClose = document.getElementById('popup-close');
+        const popupCtaContainer = document.getElementById('popup-cta'); // nouveau container pour CTA social
+
+        // helper: retourne SVG string selon réseau
+        // helper: retourne SVG string selon réseau
+        function getNetworkIcon(network) {
+            switch(network){
+                case 'facebook':
+                    return '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M22 12a10 10 0 10-11.5 9.9v-7h-2.6v-2.9h2.6V9.1c0-2.6 1.5-4 3.8-4 1.1 0 2.2.2 2.2.2v2.4h-1.2c-1.2 0-1.6.8-1.6 1.6v1.8h2.8l-.4 2.9h-2.4V22A10 10 0 0022 12z"/></svg>';
+                case 'instagram':
+                    return '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M7 2h10a5 5 0 015 5v10a5 5 0 01-5 5H7a5 5 0 01-5-5V7a5 5 0 015-5zm5 6.2A4.8 4.8 0 1016.8 13 4.8 4.8 0 0012 8.2zm6.4-2.6a1.12 1.12 0 11-1.12-1.12A1.12 1.12 0 0118.4 5.6z"/></svg>';
+                case 'tiktok':
+                    return '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M9 3v8.5A4.5 4.5 0 009 16.5 4.5 4.5 0 0013.5 21 4.5 4.5 0 0018 16.5V9h2V6h-2V3H9z"/></svg>';
+                case 'x':
+                    return '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M21 6.4l-1.4-1.4L13 11.6 7.4 6 6 7.4 11.6 13 6 18.6 7.4 20 13 14.4 18.6 20 20 18.6 14.4 13z"/></svg>';
+                case 'linkedin':
+                    return '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M4.98 3.5a2.5 2.5 0 11.02 0zM3 8.98h4v12H3zM9 8.98h3.8v1.6h.1c.5-.9 1.6-1.8 3.4-1.8 3.6 0 4.3 2.4 4.3 5.6v6.6h-4v-5.8c0-1.4 0-3.2-2-3.2-2 0-2.2 1.5-2.2 3.1v5.9H9z"/></svg>';
+                case 'youtube':
+                    // simple icone "play" dans un rectangle (YouTube)
+                    return '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M23 7s-.2-1.6-.8-2.3c-.8-1-1.7-1-2.1-1.1C16.6 3 12 3 12 3h0s-4.6 0-7.1.6c-.4.1-1.3.1-2.1 1.1C2.2 5.4 2 7 2 7S1.9 9.1 1.9 11.2V12.8C1.9 14.9 2 17 2 17s.2 1.6.8 2.3c.8 1 1.9 1 2.4 1.1C7.4 21 12 21 12 21s4.6 0 7.1-.6c.4-.1 1.3-.1 2.1-1.1.6-.7.8-2.3.8-2.3s.1-2.1.1-4.2V11.2C23.1 9.1 23 7 23 7zM9.5 15.5V8.5L16 12l-6.5 3.5z"/></svg>';
+                default:
+                    return '';
+            }
+        }
+
+        // ouvre popup et gère CTA si besoin
+        document.querySelectorAll('.popup-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                // remplir popup
+                popupImg.src = btn.dataset.img;
+                popupNomPrenom.textContent = (btn.dataset.prenom || '') + " " + (btn.dataset.nom || '');
+                popupPseudo.textContent = "Nom d'Artiste : " + (btn.dataset.pseudo || '');
+
+                // professions
+                popupProfessions.innerHTML = "";
+                const metiers = (btn.dataset.profession || '').split("||").map(m => m.trim()).filter(Boolean);
+                metiers.forEach(metier => {
+                    const span = document.createElement('span');
+                    span.className = 'profession-badge';
+                    span.textContent = metier;
+                    popupProfessions.appendChild(span);
+                });
+
+                // reset CTA area
+                if(popupCtaContainer) popupCtaContainer.innerHTML = '';
+
+                // vérifier si on doit afficher un CTA (réseau social)
+                const showCta = btn.dataset.showCta === 'true' || btn.dataset.showCta === '1';
+                const url = btn.dataset.url || '';
+                const network = btn.dataset.network || '';
+
+                if(showCta && url){
+                    // créer le bouton CTA
+                    const a = document.createElement('button');
+                    a.className = 'social-cta';
+                    a.setAttribute('type','button');
+
+                    const icon = getNetworkIcon(network);
+                    a.innerHTML = (icon ? icon : '') + '<span>Ouvrir sur ' + (network ? network.charAt(0).toUpperCase() + network.slice(1) : 'le profil') + '</span>';
+
+                    // au clic: fermer popup puis rediriger (nouvelle fenêtre)
+                    a.addEventListener('click', (ev) => {
+                        ev.preventDefault();
+                        popupOverlay.style.display = 'none';
+                        // ouvrir dans un nouvel onglet sécurisé
+                        try {
+                            window.open(url, '_blank', 'noopener,noreferrer');
+                        } catch (e) {
+                            // fallback
+                            window.location.href = url;
+                        }
+                    });
+
+                    if(popupCtaContainer) popupCtaContainer.appendChild(a);
+                }
+
+                popupOverlay.style.display = 'flex';
+            });
+        });
+
+        // Fermer le popup
+        popupClose.addEventListener('click', () => {
+            popupOverlay.style.display = 'none';
+        });
+
+        popupOverlay.addEventListener('click', (e) => {
+            if(e.target === popupOverlay) popupOverlay.style.display = 'none';
+        });
     });
 </script>
-
-
 
 {{-- Popup Voir Plus --}}
 <div class="popup-overlay" id="popup-overlay">
@@ -401,111 +625,6 @@
         <h3 id="popup-nom-prenom"></h3>
         <p id="popup-pseudo"></p>
         <div id="popup-professions"></div> <!-- on change <p> en <div> pour mieux styliser plusieurs métiers -->
+        <div id="popup-cta" class="popup-cta"><!-- CTA social injected here --></div>
     </div>
 </div>
-
-{{-- CSS Popup Voir Plus --}}
-<style>
-    .popup-overlay {
-    display: none;
-    position: fixed;
-    top: 0; left: 0; right: 0; bottom: 0;
-    background: rgba(0,0,0,0.7);
-    justify-content: center;
-    align-items: center;
-    z-index: 1000;
-}
-
-.popup-content {
-    background: #fff;
-    padding: 25px;
-    border-radius: 12px;
-    text-align: center;
-    max-width: 400px;
-    width: 90%;
-    position: relative;
-    box-shadow: 0 0 20px rgba(0,0,0,0.3);
-}
-
-.popup-close {
-    position: absolute;
-    top: 10px;
-    right: 15px;
-    font-size: 25px;
-    background: none;
-    border: none;
-    cursor: pointer;
-}
-
-#popup-img {
-    width: 120px;
-    height: 120px;
-    border-radius: 50%;
-    object-fit: cover;
-    margin-bottom: 15px;
-}
-
-#popup-nom-prenom {
-    margin: 10px 0 5px;
-    font-size: 20px;
-    font-weight: bold;
-}
-
-#popup-pseudo {
-    margin-bottom: 15px;
-    font-style: italic;
-    color: #555;
-}
-
-.profession-badge {
-    display: inline-block;
-    background: #f0f0f0;
-    color: #333;
-    padding: 6px 12px;
-    border-radius: 20px;
-    margin: 4px 3px;
-    font-size: 14px;
-}
-</style>
-
-{{-- JS Popup Voir Plus --}}
-<script>
-    const popupOverlay = document.getElementById('popup-overlay');
-const popupImg = document.getElementById('popup-img');
-const popupNomPrenom = document.getElementById('popup-nom-prenom');
-const popupPseudo = document.getElementById('popup-pseudo');
-const popupProfessions = document.getElementById('popup-professions');
-const popupClose = document.getElementById('popup-close');
-
-document.querySelectorAll('.popup-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-        popupImg.src = btn.dataset.img;
-        popupNomPrenom.textContent = btn.dataset.prenom + " " + btn.dataset.nom;
-        popupPseudo.textContent = "Nom d'Artiste : " + btn.dataset.pseudo;
-
-        // Gestion des métiers séparés par ||
-        popupProfessions.innerHTML = ""; // réinitialiser
-        const metiers = btn.dataset.profession.split("||").map(m => m.trim());
-        metiers.forEach(metier => {
-            const span = document.createElement('span');
-            span.className = 'profession-badge';
-            span.textContent = metier;
-            popupProfessions.appendChild(span);
-        });
-
-        popupOverlay.style.display = 'flex';
-    });
-});
-
-// Fermer le popup
-popupClose.addEventListener('click', () => {
-    popupOverlay.style.display = 'none';
-});
-
-popupOverlay.addEventListener('click', (e) => {
-    if(e.target === popupOverlay) popupOverlay.style.display = 'none';
-});
-</script>
-
-
-
