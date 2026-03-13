@@ -1,0 +1,51 @@
+# PHPUnit
+*.log
+/.phpunit.cache
+.phpunit.result.cache
+
+# Node
+/node_modules
+npm-debug.log
+yarn-error.log
+
+# Build
+/public/build
+/public/hot
+
+# Storage
+/public/storage
+/storage/*.key
+
+# Custom public folders
+/public/Criteriums
+/public/Files
+/public/plugins
+/public/wp-content
+/public/wp-includes
+/public/wp-json
+/public/imgPovide
+/public/dist
+
+
+# Vendor
+/vendor
+
+# Environment
+.env
+.env.backup
+.env.production
+
+# IDE
+/.idea
+/.vscode
+/.fleet
+
+# Tools
+.phpactor.json
+
+# Homestead
+Homestead.json
+Homestead.yaml
+
+# Auth
+auth.json
