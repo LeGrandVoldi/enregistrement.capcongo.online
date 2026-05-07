@@ -29,7 +29,7 @@ yarn-error.log
 
 # Vendor
 /vendor
-
+/public/vendor
 # Environment
 .env
 .env.backup

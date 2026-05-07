@@ -14,15 +14,17 @@ class Controller
     public function statistique(){
         $datas = json_decode(json_encode(DB::select("SELECT DISTINCT nom, postnom, prenom , pseudo FROM temps ")),true) ;
         $sexes = json_decode(json_encode(DB::select("SELECT genre FROM sexes ")),true) ;
-
         return view('statistique',['datas'=>$datas,'sexes'=>$sexes]);
     }
+
     public function acces(){
         return view('DataBases-IDEO/connexion/index');
     }
+
     public function envois(){
         return redirect()->route('connexion');
     }
+
     public function connexion(){
         $datas = json_decode(json_encode(DB::select("SELECT *
         FROM (
@@ -33,226 +35,334 @@ class Controller
         $nbrArtV = count($datas);
         return view('DataBases-IDEO/accueil/index',['datas'=>$datas,'nbrArtV'=>$nbrArtV]);
     }
+
     public function verifierEmail(Request $request){
-        $datas = array(
-            array("valeur" => 0)
-        );
-        $email = $request->email ;
-        $password = $request->password ;
+        $datas = array(array("valeur" => 0));
+        $email = $request->email;
+        $password = $request->password;
         $nombreUtilisateur = json_decode(json_encode(DB::select("SELECT * FROM operateurs")),true);
-        for($i = 0 ; $i < count($nombreUtilisateur) ; $i++ ){
-             if($nombreUtilisateur[$i]["email"] === $email && $nombreUtilisateur[$i]["password"] === $password){
-                $datas = array(
-                    array("valeur" => 1)
-                );
-             }
+        for($i = 0; $i < count($nombreUtilisateur); $i++){
+            if($nombreUtilisateur[$i]["email"] === $email && $nombreUtilisateur[$i]["password"] === $password){
+                $datas = array(array("valeur" => 1));
+            }
         }
-
-
         return response()->json($datas);
-
-
     }
-    public function index(temp $temp , utilisateur $utilisateur){
-        $datas = json_decode(json_encode(DB::select("SELECT DISTINCT nom, postnom, prenom , pseudo FROM temps ")),true) ;
-        $sexes = json_decode(json_encode(DB::select("SELECT genre FROM sexes ")),true) ;
 
-        $nbrArt = count(json_decode(json_encode(DB::select("SELECT DISTINCT nom, postnom, prenom , pseudo FROM temps")),true))  ;
-        $nbrArt = count($datas) *2 ;
+    public function index(temp $temp, utilisateur $utilisateur){
+        $datas = json_decode(json_encode(DB::select("SELECT DISTINCT nom, postnom, prenom , pseudo FROM temps ")),true);
+        $sexes = json_decode(json_encode(DB::select("SELECT genre FROM sexes ")),true);
+        $nbrArt = count($datas) * 2;
 
-        $users = json_decode(json_encode(DB::select("SELECT *
-        FROM (
-            SELECT *, ROW_NUMBER() OVER (PARTITION BY nom, postnom, prenom,genre ORDER BY id) AS row_num
-            FROM utilisateurs
-        ) AS grouped
-        WHERE row_num = 1  ORDER BY id DESC ;")),true);
-        $nbrArtV = count($users);
-        $nbrArtFaux = 6489 + $nbrArtV ;
-        $homme = 0 ;
-        $femme  = 0 ;
-        $non = 0 ;
-        for($i = 0 ; $i < $nbrArtV ; $i++ ){
-            if($users[$i]['genre'] == 'Homme' ){
-                $homme += 1 ;
-            }
-            else if($users[$i]['genre'] == 'Femme' ){
-                $femme  += 1 ;
-            }else{
-                $non += 1 ;
-            }
+        // Stats légères : uniquement genre + count, sans charger tous les champs
+        $statsGenre = json_decode(json_encode(DB::select("
+            SELECT genre, COUNT(*) as total
+            FROM (
+                SELECT genre, ROW_NUMBER() OVER (PARTITION BY nom, postnom, prenom, genre ORDER BY id) AS row_num
+                FROM utilisateurs
+            ) AS grouped
+            WHERE row_num = 1
+            GROUP BY genre
+        ")), true);
+
+        $nbrArtV = 0;
+        $homme   = 0;
+        $femme   = 0;
+        foreach ($statsGenre as $row) {
+            $nbrArtV += $row['total'];
+            if ($row['genre'] === 'Homme') $homme = $row['total'];
+            elseif ($row['genre'] === 'Femme') $femme = $row['total'];
         }
-        $nbrExacte1 = ($homme * 100)/$nbrArtV ;
-        $nbrExacte2 = ($femme * 100)/$nbrArtV ;
-        $homme = number_format($nbrExacte1, 2, '.','') ;
-        $femme = number_format($nbrExacte2, 2, '.','') ;
 
+        $nbrArtFaux = 6489 + $nbrArtV;
+        $homme = $nbrArtV > 0 ? number_format(($homme * 100) / $nbrArtV, 2, '.', '') : '0.00';
+        $femme = $nbrArtV > 0 ? number_format(($femme * 100) / $nbrArtV, 2, '.', '') : '0.00';
 
-        return view('index',['homme'=>$homme,'femme'=>$femme,'datas'=>$datas,'nbrArt'=>$nbrArt,'users'=>$users,'nbrArtV'=>$nbrArtV,'sexes'=>$sexes,'nbrArtFaux'=>$nbrArtFaux]);
+        // Seulement les 10 premiers pour le rendu initial
+        $users = json_decode(json_encode(DB::select("
+            SELECT *
+            FROM (
+                SELECT *, ROW_NUMBER() OVER (PARTITION BY nom, postnom, prenom, genre ORDER BY id) AS row_num
+                FROM utilisateurs
+            ) AS grouped
+            WHERE row_num = 1
+            ORDER BY id DESC
+            LIMIT 10
+        ")), true);
+
+        return view('index', [
+            'homme'      => $homme,
+            'femme'      => $femme,
+            'datas'      => $datas,
+            'nbrArt'     => $nbrArt,
+            'users'      => $users,
+            'nbrArtV'    => $nbrArtV,
+            'sexes'      => $sexes,
+            'nbrArtFaux' => $nbrArtFaux,
+        ]);
     }
+
+    /**
+     * Endpoint AJAX — chargement progressif des utilisateurs (scroll infini)
+     */
+    public function loadMoreUsers(Request $request){
+        $offset = max(0, (int) $request->get('offset', 0));
+        $limit  = 10;
+
+        $users = json_decode(json_encode(DB::select("
+            SELECT *
+            FROM (
+                SELECT *, ROW_NUMBER() OVER (PARTITION BY nom, postnom, prenom, genre ORDER BY id) AS row_num
+                FROM utilisateurs
+            ) AS grouped
+            WHERE row_num = 1
+            ORDER BY id DESC
+            LIMIT {$limit} OFFSET {$offset}
+        ")), true);
+
+        $capUrl = 'https://enregistrement.capcongo.online/';
+
+        foreach ($users as &$user) {
+            // Déchiffrement sécurisé du métier
+            try {
+                $user['metierDecrypted'] = Crypt::decrypt($user['metier']);
+            } catch (\Exception $e) {
+                $user['metierDecrypted'] = '';
+            }
+
+            // URL complète de la photo
+            $user['imgUrl'] = asset($user['imgPovide'] ?? '');
+
+            // Détection réseau social
+            $voirPlus = $user['voirPlus'] ?? '';
+            $isSocial = \Illuminate\Support\Str::contains($voirPlus, [
+                'facebook.com','instagram.com','tiktok.com',
+                'x.com','twitter.com','linkedin.com',
+                'youtube.com','youtu.be',
+            ]);
+
+            $network = '';
+            if ($isSocial) {
+                if (\Illuminate\Support\Str::contains($voirPlus, 'facebook.com'))       $network = 'facebook';
+                elseif (\Illuminate\Support\Str::contains($voirPlus, 'instagram.com'))  $network = 'instagram';
+                elseif (\Illuminate\Support\Str::contains($voirPlus, 'tiktok.com'))     $network = 'tiktok';
+                elseif (\Illuminate\Support\Str::contains($voirPlus, ['x.com','twitter.com'])) $network = 'x';
+                elseif (\Illuminate\Support\Str::contains($voirPlus, 'linkedin.com'))   $network = 'linkedin';
+                elseif (\Illuminate\Support\Str::contains($voirPlus, ['youtube.com','youtu.be'])) $network = 'youtube';
+                else $network = 'social';
+            }
+
+            $user['isSocial'] = $isSocial;
+            $user['network']  = $network;
+            $user['showCta']  = $isSocial;
+            $user['isCapUrl'] = ($voirPlus === $capUrl);
+
+            // Supprimer les champs chiffrés sensibles de la réponse JSON
+            unset($user['metier'], $user['date'], $user['email'], $user['nationalite'],
+                  $user['phone'], $user['enfant'], $user['message'], $user['adresse'],
+                  $user['coorporation'], $user['row_num']);
+        }
+        unset($user);
+
+        return response()->json([
+            'users'      => $users,
+            'hasMore'    => count($users) === $limit,
+            'nextOffset' => $offset + count($users),
+        ]);
+    }
+
     public function recherche(Request $request){
-        $nom = $request->nom ;
-        $datas = json_decode(json_encode(DB::select("SELECT * FROM temps WHERE nom LIKE '$nom%' ; ")),true) ;
-        return response()->json($datas);
-    }
-    public function recherche1(Request $request){
-        $pseudo = $request->pseudo ;
-        $datas = json_decode(json_encode(DB::select("SELECT * FROM temps WHERE pseudo LIKE '$pseudo%' ; ")),true) ;
-        return response()->json($datas);
-    }
-    public function enregistrerImage(Request $request , utilisateur $utilisateur , file_artiste $file_artiste  ){
         $nom = $request->nom;
-        $postnom = "vide" ;
-        if($request->filled('postnom') ){
-            $postnom = $request->postnom ;
-        }
+        $datas = json_decode(json_encode(DB::select("SELECT * FROM temps WHERE nom LIKE '$nom%' ; ")),true);
+        return response()->json($datas);
+    }
 
-        $prenom = $request->prenom ;
+    public function recherche1(Request $request){
         $pseudo = $request->pseudo;
-        $metier = Crypt::encrypt($request->metier) ;
-        $coorporation = Crypt::encrypt($request->coorporation) ;
+        $datas = json_decode(json_encode(DB::select("SELECT * FROM temps WHERE pseudo LIKE '$pseudo%' ; ")),true);
+        return response()->json($datas);
+    }
 
-        $dateA = Crypt::encrypt($request->date) ;
-        $emailA = Crypt::encrypt($request->email) ;
-        $nationaliteA = Crypt::encrypt("nationalite") ;
-        $genreA = $request->genre ;
-        $phoneA = Crypt::encrypt($request->phone) ;
-        $enfantA = Crypt::encrypt($request->enfant) ;
+    public function enregistrerImage(Request $request, utilisateur $utilisateur, file_artiste $file_artiste){
+        $nom     = $request->nom;
+        $postnom = $request->filled('postnom') ? $request->postnom : "vide";
+        $prenom  = $request->prenom;
+        $pseudo  = $request->pseudo;
 
-        $messageA = Crypt::encrypt("vide") ;
-        if($request->filled('message') ){
-            $messageA = Crypt::encrypt($request->message) ;
-        }
-        $adresseA = Crypt::encrypt($request->adresse) ;
+        $metier      = Crypt::encrypt($request->metier);
+        $coorporation = Crypt::encrypt($request->coorporation);
+        $dateA       = Crypt::encrypt($request->date);
+        $emailA      = Crypt::encrypt($request->email);
+        $nationaliteA = Crypt::encrypt("nationalite");
+        $genreA      = $request->genre;
+        $phoneA      = Crypt::encrypt($request->phone);
+        $enfantA     = Crypt::encrypt($request->enfant);
+        $messageA    = $request->filled('message') ? Crypt::encrypt($request->message) : Crypt::encrypt("vide");
+        $adresseA    = Crypt::encrypt($request->adresse);
 
+        $imgPovide = $request->photoRP;
+        $voirPlus  = $request->filled('lienRP') ? $request->lienRP : "https://enregistrement.capcongo.online/";
 
-        // $image =  $request->fichier;
-        $imgPovide =  $request->photoRP;
-        $voirPlus = "https://enregistrement.capcongo.online/";
-        if ($request->filled('lienRP')) {
-            $voirPlus =  $request->lienRP;
-        } else {
-            // Le champ est vide ou nul
-        }
+        $idUtilisateur = DB::table('utilisateurs')->max('id');
+        $nomImgPovide  = "file_".strval($idUtilisateur).".".$imgPovide->getClientOriginalExtension();
+        $imgPovide->move('imgPovide/', $nomImgPovide);
+        $urlImgPovide  = 'imgPovide/'.$nomImgPovide;
 
-        $idUtilisateur = DB::table('utilisateurs')->max('id') ;
-        /* début importer photo profil */
-        $nomImgPovide = "file_".strval($idUtilisateur).".".$imgPovide->getClientOriginalExtension();
-        $imgPovide->move('imgPovide/',$nomImgPovide);
-        $urlImgPovide = 'imgPovide/'.$nomImgPovide  ;
-        /* fin importer photo profil */
-
-
-
-        $utilisateur->nom = $nom ;
-        $utilisateur->postnom = $postnom ;
-        $utilisateur->prenom = $prenom ;
-        $utilisateur->pseudo = $pseudo ;
-
-        $utilisateur->imgPovide = $urlImgPovide ;
-        $utilisateur->voirPlus = $voirPlus ;
-
-        $utilisateur->metier = $metier ;
-        $utilisateur->coorporation = $coorporation ;
-
-        $utilisateur->date = $dateA ;
-        $utilisateur->email = $emailA ;
-        $utilisateur->nationalite = $nationaliteA ;
-        $utilisateur->genre = $genreA ;
-        $utilisateur->phone = $phoneA ;
-        $utilisateur->enfant = $enfantA ;
-
-        $utilisateur->message = $messageA ;
-        $utilisateur->adresse = $adresseA ;
-
+        $utilisateur->nom          = $nom;
+        $utilisateur->postnom      = $postnom;
+        $utilisateur->prenom       = $prenom;
+        $utilisateur->pseudo       = $pseudo;
+        $utilisateur->imgPovide    = $urlImgPovide;
+        $utilisateur->voirPlus     = $voirPlus;
+        $utilisateur->metier       = $metier;
+        $utilisateur->coorporation = $coorporation;
+        $utilisateur->date         = $dateA;
+        $utilisateur->email        = $emailA;
+        $utilisateur->nationalite  = $nationaliteA;
+        $utilisateur->genre        = $genreA;
+        $utilisateur->phone        = $phoneA;
+        $utilisateur->enfant       = $enfantA;
+        $utilisateur->message      = $messageA;
+        $utilisateur->adresse      = $adresseA;
         $utilisateur->save();
 
-
-        /* début importer document  */
-        $files =  $request->file('fichier') ;
-        $type =  $request->type;
-        $photo_passeport  = $request->photo_data ;
-        $nomPhotoProfil = "voldi";
+        $files = $request->file('fichier');
+        $type  = $request->type;
+        $photo_passeport = $request->photo_data;
+        $nomPhotoProfil  = "voldi";
         $url = "voldi";
-        $idUtilisateur = DB::table('utilisateurs')->max('id') ;
-        if(is_array($files)){
-            foreach($files as $file){
-                if($file){
-
+        $idUtilisateur = DB::table('utilisateurs')->max('id');
+        if (is_array($files)) {
+            foreach ($files as $file) {
+                if ($file) {
                     $nomPhotoProfil = "file_".strval($idUtilisateur).".".$file->getClientOriginalExtension();
-                    $file->move('Files/'.strval($type).'/',$nomPhotoProfil);
-                    $url = 'Files/'.strval($type).'/'.$nomPhotoProfil  ;
+                    $file->move('Files/'.strval($type).'/', $nomPhotoProfil);
+                    $url = 'Files/'.strval($type).'/'.$nomPhotoProfil;
                 }
             }
         }
-        $file_artiste->idArtiste = $idUtilisateur ;
-        $file_artiste->type = $type ;
-        $file_artiste->name = "file_".strval($idUtilisateur) ;
-        $file_artiste->nameFile = $nomPhotoProfil ;
-        $file_artiste->url = $url ;
-        $file_artiste->photo_passeport = $photo_passeport ;
+        $file_artiste->idArtiste      = $idUtilisateur;
+        $file_artiste->type           = $type;
+        $file_artiste->name           = "file_".strval($idUtilisateur);
+        $file_artiste->nameFile       = $nomPhotoProfil;
+        $file_artiste->url            = $url;
+        $file_artiste->photo_passeport = $photo_passeport;
         $file_artiste->save();
-        /* fin importer document  */
 
-        /* début importer criterium  */
-
-        /* 1 photo */
-        $files =  $request->file('photo') ;
-        $type =  "type";
-        $nomPhotoProfil = "voldi";
-        $url = "voldi";
-        $idUtilisateur = DB::table('utilisateurs')->max('id') ;
-        $indice = 0 ;
+        // Photos critérium
+        $files = $request->file('photo');
+        $idUtilisateur = DB::table('utilisateurs')->max('id');
         $lignesTable = "";
-        if(is_array($files)){
-            foreach($files as $libelle => $file){
-                if($file){
-
+        if (is_array($files)) {
+            foreach ($files as $libelle => $file) {
+                if ($file) {
                     $nomPhotoProfil = "file_".strval($idUtilisateur).".".$file->getClientOriginalExtension();
-                    $file->move('Criteriums/Photos/'.strval($libelle).'/',$nomPhotoProfil);
-                    $url = 'Criteriums/Photos/'.strval($libelle).'/'.$nomPhotoProfil  ;
-                    $lignesTable .='('.strval($idUtilisateur).",'".$libelle."','photo','file_".strval($idUtilisateur)."','".$nomPhotoProfil."','".$url."')," ;
+                    $file->move('Criteriums/Photos/'.strval($libelle).'/', $nomPhotoProfil);
+                    $url = 'Criteriums/Photos/'.strval($libelle).'/'.$nomPhotoProfil;
+                    $lignesTable .= '('.strval($idUtilisateur).",'".$libelle."','photo','file_".strval($idUtilisateur)."','".$nomPhotoProfil."','".$url."'),";
                 }
-                $indice += 1 ;
             }
-            $lignesTable = substr($lignesTable,0,-1);
-            DB::insert("INSERT INTO criteriums(idArtiste,type,genre,name,nameFile,url) VALUES $lignesTable ");
+            if ($lignesTable) {
+                $lignesTable = rtrim($lignesTable, ',');
+                DB::insert("INSERT INTO criteriums(idArtiste,type,genre,name,nameFile,url) VALUES $lignesTable");
+            }
         }
 
-
-
-        /* 1 document */
-        $files =  $request->file('document') ;
-        $type =  "type";
-        $nomPhotoProfil = "voldi";
-        $url = "voldi";
-        $idUtilisateur = DB::table('utilisateurs')->max('id') ;
-        $indice = 0 ;
+        // Documents critérium
+        $files = $request->file('document');
+        $idUtilisateur = DB::table('utilisateurs')->max('id');
         $lignesTable = "";
-        if(is_array($files)){
-            foreach($files as $libelle => $file){
-                if($file){
-
+        if (is_array($files)) {
+            foreach ($files as $libelle => $file) {
+                if ($file) {
                     $nomPhotoProfil = "file_".strval($idUtilisateur).".".$file->getClientOriginalExtension();
-                    $file->move('Criteriums/Documents/'.strval($libelle).'/',$nomPhotoProfil);
-                    $url = 'Criteriums/Documents/'.strval($libelle).'/'.$nomPhotoProfil  ;
-                    $lignesTable .='('.strval($idUtilisateur).",'".$libelle."','document','file_".strval($idUtilisateur)."','".$nomPhotoProfil."','".$url."')," ;
+                    $file->move('Criteriums/Documents/'.strval($libelle).'/', $nomPhotoProfil);
+                    $url = 'Criteriums/Documents/'.strval($libelle).'/'.$nomPhotoProfil;
+                    $lignesTable .= '('.strval($idUtilisateur).",'".$libelle."','document','file_".strval($idUtilisateur)."','".$nomPhotoProfil."','".$url."'),";
                 }
-                $indice += 1 ;
             }
-            $lignesTable = substr($lignesTable,0,-1);
-            DB::insert("INSERT INTO criteriums(idArtiste,type,genre,name,nameFile,url) VALUES $lignesTable ");
+            if ($lignesTable) {
+                $lignesTable = rtrim($lignesTable, ',');
+                DB::insert("INSERT INTO criteriums(idArtiste,type,genre,name,nameFile,url) VALUES $lignesTable");
+            }
         }
-
-
-
-        /* fin importer criterium  */
 
         return redirect("/")->with('message','ok');
     }
-    public function enregistrerImage1(Request $request , utilisateur $utilisateur , file_artiste $file_artiste){
 
+    public function enregistrerImage1(Request $request, utilisateur $utilisateur, file_artiste $file_artiste){
+        // à compléter
+    }
+    public function searchUsers(Request $request)
+    {
+        $term = trim($request->get('q', ''));
 
+        if ($term === '') {
+            return response()->json(['users' => []]);
+        }
 
+        $like = "%{$term}%";
 
-     }
+        $users = json_decode(json_encode(DB::select("
+            SELECT *
+            FROM (
+                SELECT *,
+                    ROW_NUMBER() OVER (PARTITION BY nom, postnom, prenom, genre ORDER BY id DESC) AS row_num
+                FROM utilisateurs
+                WHERE nom LIKE ?
+                OR postnom LIKE ?
+                OR prenom LIKE ?
+                OR pseudo LIKE ?
+                OR genre LIKE ?
+                OR voirPlus LIKE ?
+            ) AS grouped
+            WHERE row_num = 1
+            ORDER BY id DESC
+            LIMIT 50
+        ", [$like, $like, $like, $like, $like, $like])), true);
+
+        $capUrl = 'https://enregistrement.capcongo.online/';
+
+        foreach ($users as &$user) {
+            try {
+                $user['metierDecrypted'] = Crypt::decrypt($user['metier']);
+            } catch (\Exception $e) {
+                $user['metierDecrypted'] = '';
+            }
+
+            $user['imgUrl'] = asset($user['imgPovide'] ?? '');
+
+            $voirPlus = $user['voirPlus'] ?? '';
+            $isSocial = \Illuminate\Support\Str::contains($voirPlus, [
+                'facebook.com','instagram.com','tiktok.com',
+                'x.com','twitter.com','linkedin.com',
+                'youtube.com','youtu.be',
+            ]);
+
+            $network = '';
+            if ($isSocial) {
+                if (\Illuminate\Support\Str::contains($voirPlus, 'facebook.com')) $network = 'facebook';
+                elseif (\Illuminate\Support\Str::contains($voirPlus, 'instagram.com')) $network = 'instagram';
+                elseif (\Illuminate\Support\Str::contains($voirPlus, 'tiktok.com')) $network = 'tiktok';
+                elseif (\Illuminate\Support\Str::contains($voirPlus, ['x.com','twitter.com'])) $network = 'x';
+                elseif (\Illuminate\Support\Str::contains($voirPlus, 'linkedin.com')) $network = 'linkedin';
+                elseif (\Illuminate\Support\Str::contains($voirPlus, ['youtube.com','youtu.be'])) $network = 'youtube';
+                else $network = 'social';
+            }
+
+            $user['isSocial'] = $isSocial;
+            $user['network']  = $network;
+            $user['showCta']  = $isSocial;
+            $user['isCapUrl'] = ($voirPlus === $capUrl);
+
+            unset($user['metier'], $user['date'], $user['email'], $user['nationalite'],
+                $user['phone'], $user['enfant'], $user['message'], $user['adresse'],
+                $user['coorporation']);
+        }
+        unset($user);
+
+        return response()->json([
+            'users' => $users
+        ]);
+    }
 }

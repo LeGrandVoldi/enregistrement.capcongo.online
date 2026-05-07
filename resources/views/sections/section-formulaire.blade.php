@@ -1134,4 +1134,28 @@
 
     });
 </script>
+<script>
+document.getElementById("main1").addEventListener("submit", function(e) {
+
+    let metierInput = document.getElementById("metierInput");
+
+    if (!metierInput.value || metierInput.value.trim() === "") {
+        e.preventDefault(); // bloque l'envoi
+
+        alert("⚠️ Veuillez sélectionner au moins un métier !");
+        
+        document.getElementById("metierSearch").focus();
+    }
+});
+if (!metierInput.value || metierInput.value.trim() === "") {
+    e.preventDefault();
+
+    document.getElementById("metierError").style.display = "block";
+    document.getElementById("metierSearch").focus();
+}
+</script>
+<div id="metierError" style="color:red; display:none;">
+    Veuillez sélectionner au moins un métier
+</div>
+
 </section>

@@ -1,4 +1,6 @@
-
+@php
+    use Illuminate\Support\Facades\Crypt;
+@endphp
 <!DOCTYPE html>
 <html lang="fr-FR">
 
@@ -303,35 +305,60 @@ var $ = jQuery.noConflict();
                             <table id="example1" class="table table-bordered table-hover">
                                 <thead>
                                 <tr>
-                                    <th>nom</th>
-                                    <th>postnom</th>
-                                    <th>prénom</th>
-                                    <th>pseudo</th>
-                                    <th>sexe</th>
-                                    <th>âge</th>
+                                    <th>Nom</th>
+                                    <th>Postnom</th>
+                                    <th>Prénom</th>
+                                    <th>Pseudo</th>
+                                    <th>Genre</th>
+                                    <th>Métier</th>
+                                    <th>Email</th>
+                                    <th>Téléphone</th>
+                                    <th>Message</th>
+                                    <th>Adresse</th>
                                 </tr>
                                 </thead>
                                 <tbody id="tbody">
-                                @for ($i = 0; $i < count($datas); $i++)
-                                <tr>
-                                    <td>{{ $datas[$i]['nom']}}</td>
-                                    <td>{{ $datas[$i]['postnom']}}</td>
-                                    <td>{{ $datas[$i]['prenom']}}</td>
-                                    <td>{{ $datas[$i]['pseudo']}}</td>
-                                    <td>{{ $sexes[$i]['genre']}}</td>
-                                    <td>confidentiel</td>
-                                </tr>
+                                 @for ($i = 0; $i < count($datas); $i++)
+                                    <tr>
+                                        <td>{{ $datas[$i]['nom'] }}</td>
+                                        <td>{{ $datas[$i]['postnom'] }}</td>
+                                        <td>{{ $datas[$i]['prenom'] }}</td>
+                                        <td>{{ $datas[$i]['pseudo'] }}</td>
+                                        <td>{{ $datas[$i]['genre'] }}</td>
+                            
+                                        {{-- Métier --}}
+                                        <td>
+                                            
+                                          {{ Crypt::decrypt($datas[$i]['metier']) }}
+                                            
+                                        </td>
+                            
+                                        {{-- Email --}}
+                                        <td>
+                                            
+                                          {{ Crypt::decrypt($datas[$i]['email']) }}
+                                                       
+                                                
+                                        </td>
+                            
+                                        {{-- Téléphone --}}
+                                        <td>
+                                            {{ Crypt::decrypt($datas[$i]['phone']) }}
+                                        </td>
+                            
+                                        {{-- Message --}}
+                                        <td>
+                                            {{ Crypt::decrypt($datas[$i]['message']) }}
+                                        </td>
+                            
+                                        {{-- Adresse --}}
+                                        <td>
+                                            {{ Crypt::decrypt($datas[$i]['adresse']) }}
+                                        </td>
+                            
+                                    </tr>
                                 @endfor
-                                @for ($i = 0; $i < count($datas); $i++)
-                                <tr>
-                                    <td>{{ $datas[$i]['nom']}}</td>
-                                    <td>{{ $datas[$i]['postnom']}}</td>
-                                    <td>{{ $datas[$i]['prenom']}}</td>
-                                    <td>{{ $datas[$i]['pseudo']}}</td>
-                                    <td>{{ $sexes[$i]['genre']}}</td>
-                                    <td>confidentiel</td>
-                                </tr>
-                                @endfor
+                                
 
 
                                 </tbody>
