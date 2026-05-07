@@ -843,11 +843,28 @@ if (recoverForm) {
             `;
 
             document.getElementById('copy-identifier-btn').addEventListener('click', async function () {
-                const identifiant = data.identifiant || '';
+                
+            const identifiant = data.identifiant || '';
+                const btn = this;
 
                 try {
                     await navigator.clipboard.writeText(identifiant);
-                    alert('Identifiant copié');
+
+                    // Si bouton déjà "copié" (gris) → on remet bleu
+                    if (btn.classList.contains('copied')) {
+                        btn.classList.remove('copied');
+                        btn.innerText = 'Copier';
+                        btn.style.background = '#007bff';
+                        btn.style.cursor = 'pointer';
+                    }
+                    // Sinon → on met en "copié"
+                    else {
+                        btn.classList.add('copied');
+                        btn.innerText = 'Copié';
+                        btn.style.background = '#b0b0b0';
+                        btn.style.cursor = 'pointer';
+                    }
+                    
                 } catch (err) {
                     const temp = document.createElement('textarea');
                     temp.value = identifiant;
@@ -855,7 +872,7 @@ if (recoverForm) {
                     temp.select();
                     document.execCommand('copy');
                     temp.remove();
-                    alert('Identifiant copié');
+                    
                 }
             });
 

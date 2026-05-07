@@ -20,12 +20,18 @@ class UserController extends Controller
 
         $searchPostnom = $this->normalizeText($data['postnom']);
         $searchDate    = Carbon::parse($data['date_naissance'])->format('Y-m-d');
-        $searchPhone   = $this->normalizePhone($data['phone']);
+        $phone = $this->normalizePhone($data['phone']);
+
+        $phone = ltrim($phone, '0');
+
+        $searchPhone = '+243' . $phone;
 
         $users = DB::table('utilisateurs')
-            ->select('id', 'postnom', 'date', 'phone', 'identifants')
+            ->select('id', 'postnom', 'date', 'phone', 'identifiants')
             ->orderBy('id', 'asc')
             ->get();
+
+            $a = "";
 
         foreach ($users as $user) {
             try {
@@ -37,14 +43,23 @@ class UserController extends Controller
 
                 $dbDateRaw  = $this->decryptMaybeSerialized($user->date ?? '');
                 $dbPhoneRaw = $this->decryptMaybeSerialized($user->phone ?? '');
+               
+
+                /*
+                |--------------------------------------------------------------------------
+                | Nettoyage complet du numéro
+                |--------------------------------------------------------------------------
+                */
+                $dbPhoneRaw = preg_replace('/[^0-9+]/', '', $dbPhoneRaw);
 
                 $dbDate  = Carbon::parse($dbDateRaw)->format('Y-m-d');
-                $dbPhone = $this->normalizePhone($dbPhoneRaw);
+                $dbPhone = "+243".$this->normalizePhone($dbPhoneRaw);
+                 $a  = $dbPhone;
 
                 if ($dbDate === $searchDate && $dbPhone === $searchPhone) {
                     return response()->json([
                         'found'       => true,
-                        'identifiant' => $user->identifants,
+                        'identifiant' => $user->identifiants,
                     ]);
                 }
             } catch (\Throwable $e) {

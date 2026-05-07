@@ -8,6 +8,7 @@ use App\Models\utilisateur;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Carbon\Carbon;
 
 class Controller
 {
@@ -81,13 +82,17 @@ class Controller
         // Seulement les 10 premiers pour le rendu initial
         $users = json_decode(json_encode(DB::select("
             SELECT *
-            FROM (
-                SELECT *, ROW_NUMBER() OVER (PARTITION BY nom, postnom, prenom, genre ORDER BY id) AS row_num
-                FROM utilisateurs
-            ) AS grouped
-            WHERE row_num = 1
-            ORDER BY id DESC
-            LIMIT 10
+                FROM (
+                    SELECT *,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY nom, postnom, prenom, genre
+                        ORDER BY id DESC
+                    ) AS row_num
+                    FROM utilisateurs
+                ) AS grouped
+                WHERE row_num = 1
+                ORDER BY id DESC
+                LIMIT 10
         ")), true);
 
         return view('index', [
@@ -208,6 +213,46 @@ class Controller
         $imgPovide->move('imgPovide/', $nomImgPovide);
         $urlImgPovide  = 'imgPovide/'.$nomImgPovide;
 
+       
+
+        /*
+        |--------------------------------------------------------------------------
+        | Récupération du dernier identifiant
+        |--------------------------------------------------------------------------
+        */
+        $dernierUtilisateur = DB::table('utilisateurs')
+            ->whereNotNull('identifiants')
+            ->orderByDesc('id')
+            ->first();
+       
+        $dateIdentifiant =  Carbon::parse($request->date)->format('Y.m.d');
+
+        $numero = 250;
+
+        if ($dernierUtilisateur && !empty($dernierUtilisateur->identifiants)) {
+
+            /*
+            |--------------------------------------------------------------------------
+            | Exemple :
+            | 2020.01.02.CD.00001000
+            |--------------------------------------------------------------------------
+            */
+
+            preg_match('/(\d+)$/', $dernierUtilisateur->identifiants, $matches);
+
+            if (isset($matches[1])) {
+                $numero = intval($matches[1]) + 1;
+            }
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | Génération finale
+        |--------------------------------------------------------------------------
+        */
+        $identifiant = $dateIdentifiant . '.CD.' . str_pad($numero, 8, '0', STR_PAD_LEFT);
+
+        $utilisateur->identifiants = $identifiant;
         $utilisateur->nom          = $nom;
         $utilisateur->postnom      = $postnom;
         $utilisateur->prenom       = $prenom;
